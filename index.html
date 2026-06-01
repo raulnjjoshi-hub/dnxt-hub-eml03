@@ -119,6 +119,30 @@ body { font-family: 'Syne', sans-serif; background: var(--bg); color: var(--text
 .tag { font-family: 'DM Mono', monospace; font-size: 0.65rem; padding: 2px 7px; border-radius: 4px; background: rgba(77,159,255,0.08); color: var(--accent); border: 1px solid rgba(77,159,255,0.2); }
 .btn-del { background: none; border: none; color: var(--border); cursor: pointer; font-size: 0.85rem; padding: 2px 5px; transition: color 0.15s; }
 .btn-del:hover { color: var(--danger); }
+.btn-edit { background: none; border: none; color: var(--border); cursor: pointer; font-size: 0.82rem; padding: 2px 5px; transition: color 0.15s; }
+.btn-edit:hover { color: var(--accent); }
+
+/* SUBTASK CHECKBOX + PROGRESS */
+.subtask { display: flex; align-items: center; gap: 10px; font-size: 0.8rem; cursor: pointer; }
+.subtask .st-check { width: 15px; height: 15px; border: 2px solid var(--border); border-radius: 4px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; font-size: 0.6rem; transition: all 0.15s; }
+.subtask.checked .st-check { background: var(--success); border-color: var(--success); color: var(--bg); }
+.subtask.checked .subtask-name { text-decoration: line-through; color: var(--muted); }
+.progress-wrap { margin-top: 10px; }
+.progress-bar { height: 6px; background: var(--surface2); border-radius: 4px; overflow: hidden; }
+.progress-fill { height: 100%; background: linear-gradient(90deg, var(--accent), var(--accent2)); border-radius: 4px; transition: width 0.3s; }
+.progress-label { font-family: 'DM Mono', monospace; font-size: 0.66rem; color: var(--muted); margin-top: 5px; display: flex; justify-content: space-between; }
+
+/* TASK HIGHLIGHT (when jumped to) */
+.task-card.flash { animation: flashHl 1.6s ease-out; }
+@keyframes flashHl { 0% { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(77,159,255,0.25); } 100% { border-color: var(--border); box-shadow: none; } }
+.dash-clickable { cursor: pointer; }
+
+/* COMPLETE MODAL */
+.complete-estimate { font-family:'DM Mono',monospace; font-size:0.82rem; color:var(--muted); margin-bottom:12px; }
+.complete-estimate strong { color: var(--accent2); }
+.complete-parts { margin-top:14px; background:var(--bg); border:1px solid var(--border); border-radius:8px; padding:12px 14px; max-height:160px; overflow-y:auto; }
+.complete-parts-label { font-family:'DM Mono',monospace; font-size:0.62rem; text-transform:uppercase; letter-spacing:0.1em; color:var(--muted); margin-bottom:8px; }
+.complete-part { display:flex; justify-content:space-between; font-size:0.8rem; padding:3px 0; color:#aeb9cc; font-family:'DM Mono',monospace; }
 
 /* STATS */
 .stats-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 18px; }
@@ -212,6 +236,33 @@ body { font-family: 'Syne', sans-serif; background: var(--bg); color: var(--text
       <button class="btn-save-url" onclick="saveScriptUrl()">Connect</button>
     </div>
     <button class="btn-skip" onclick="skipSetup()">Skip — use on this device without syncing</button>
+  </div>
+</div>
+
+<!-- EDIT MODAL -->
+<div class="modal-overlay hidden" id="edit-modal">
+  <div class="modal">
+    <h2 id="edit-modal-title">Edit</h2>
+    <div class="modal-sub" id="edit-modal-sub">Make your changes and save.</div>
+    <div id="edit-modal-body"></div>
+    <div style="display:flex; gap:8px; margin-top:18px;">
+      <button class="btn-primary" style="flex:1" onclick="saveEdit()">Save changes</button>
+      <button class="btn-ghost" style="flex:1" onclick="closeEdit()">Cancel</button>
+    </div>
+  </div>
+</div>
+
+<!-- COMPLETE-TASK MODAL -->
+<div class="modal-overlay hidden" id="complete-modal">
+  <div class="modal">
+    <h2 id="complete-title">Log your time</h2>
+    <div class="modal-sub" id="complete-sub">Did it take the time expected?</div>
+    <div id="complete-body"></div>
+    <div style="display:flex; gap:8px; margin-top:18px; flex-wrap:wrap;">
+      <button class="btn-primary" style="flex:1; min-width:140px;" onclick="confirmComplete()">Log time & complete</button>
+      <button class="btn-ghost" onclick="completeWithoutLog()">Complete, no log</button>
+      <button class="btn-ghost" onclick="cancelComplete()">Cancel</button>
+    </div>
   </div>
 </div>
 
@@ -585,46 +636,96 @@ function nextRecurDate(dateStr, recur){
 }
 const recurLabel = { weekly:'weekly', monthly:'monthly', quarterly:'quarterly', annually:'yearly' };
 function taskCardHTML(t){
-  const total = (t.subtasks||[]).reduce((s,x)=>s+(parseFloat(x.time)||0),0);
+  const subs = t.subtasks||[];
+  const total = subs.reduce((s,x)=>s+(parseFloat(x.time)||0),0);
   const days = t.date ? daysUntil(t.date) : null;
+  // Color always reflects actual time-until-due, so a freshly-spawned recurring
+  // task stays calm/green until its real date approaches.
   const badge = t.done ? '<span class="days-badge done">DONE</span>' : (t.date ? `<span class="days-badge ${daysCls(days)}">${daysLabel(days)}</span>` : '');
-  const sub = (t.subtasks||[]).map(s=>`<div class="subtask"><span class="subtask-name">• ${s.name}</span><span class="subtask-time">${s.time}h</span></div>`).join('');
+  const doneCount = subs.filter(s=>s.checked).length;
+  const sub = subs.map((s,si)=>`<div class="subtask ${s.checked?'checked':''}" onclick="toggleSubtask('${t.id}',${si})">
+      <span class="st-check">${s.checked?'✓':''}</span>
+      <span class="subtask-name">${s.name}</span>
+      <span class="subtask-time">${s.time}h</span>
+    </div>`).join('');
+  const pct = subs.length ? Math.round((doneCount/subs.length)*100) : 0;
+  const progress = subs.length ? `<div class="progress-wrap">
+      <div class="progress-bar"><div class="progress-fill" style="width:${pct}%"></div></div>
+      <div class="progress-label"><span>${doneCount}/${subs.length} parts done</span><span>${total>0?('~'+total+'h total'):''}</span></div>
+    </div>` : (total>0?`<div class="task-total"><span>Estimated total</span><span style="color:var(--accent2)">${total}h</span></div>`:'');
   const action = t.done
     ? `<button class="btn-reopen" onclick="reopenTask('${t.id}')">↩ reopen</button>`
     : `<button class="btn-complete" onclick="completeTask('${t.id}')">✓ done</button>`;
-  return `<div class="task-card ${t.done?'done':''}">
+  return `<div class="task-card ${t.done?'done':''}" id="taskcard-${t.id}">
     <div class="task-head">
       <div style="flex:1">
         <div class="task-title">${t.title} <span class="tag">${t.type}</span>${t.priority==='High'?' <span class="tag" style="color:var(--danger);border-color:rgba(255,107,107,0.3);background:rgba(255,107,107,0.08)">High</span>':''}${t.recur?` <span class="tag" style="color:var(--purple);border-color:rgba(183,148,246,0.3);background:rgba(183,148,246,0.08)">↻ ${recurLabel[t.recur]}</span>`:''}</div>
         <div class="task-sub">${t.date?('Due '+fmtDate(t.date)):'No date'}</div>
       </div>
-      <div style="display:flex; gap:7px; align-items:flex-start;">${badge}${action}<button class="btn-del" onclick="deleteTask('${t.id}')">✕</button></div>
+      <div style="display:flex; gap:6px; align-items:flex-start;">${badge}${action}<button class="btn-edit" onclick="openEdit('task','${t.id}')">✎</button><button class="btn-del" onclick="deleteTask('${t.id}')">✕</button></div>
     </div>
     ${sub?`<div class="subtask-list">${sub}</div>`:''}
-    ${total>0?`<div class="task-total"><span>Estimated total</span><span style="color:var(--accent2)">${total}h</span></div>`:''}
+    ${progress}
   </div>`;
+}
+function toggleSubtask(taskId, si){
+  const t = tasks.find(x=>x.id===taskId);
+  if(!t || !t.subtasks || !t.subtasks[si]) return;
+  t.subtasks[si].checked = !t.subtasks[si].checked;
+  save('tasks',tasks);
+  renderTasks(); renderDone();
 }
 function renderTasks(){
   const open = tasks.filter(t=>!t.done).sort((a,b)=>{ if(!a.date)return 1; if(!b.date)return -1; return new Date(a.date)-new Date(b.date); });
   document.getElementById('task-list').innerHTML = open.length ? open.map(taskCardHTML).join('') : '<div class="empty">No open tasks.</div>';
 }
+let _completing = null;
 function completeTask(id){
-  const t=tasks.find(x=>x.id===id);
+  const t = tasks.find(x=>x.id===id);
   if(!t) return;
-  t.done=true;
-  // If it recurs and has a date, spawn the next occurrence
+  _completing = t;
+  const total = (t.subtasks||[]).reduce((s,x)=>s+(parseFloat(x.time)||0),0);
+  document.getElementById('complete-title').textContent = 'Finishing: ' + t.title;
+  document.getElementById('complete-sub').textContent = total>0
+    ? 'Did it take the time you expected? Adjust below if not — it logs to your Time Log.'
+    : 'How long did this take? It logs to your Time Log.';
+  const parts = (t.subtasks||[]);
+  const partsList = parts.length
+    ? `<div class="complete-parts"><div class="complete-parts-label">This task's parts</div>${parts.map(s=>`<div class="complete-part"><span>${s.checked?'✓':'•'} ${s.name}</span><span>${s.time}h</span></div>`).join('')}</div>`
+    : '';
+  document.getElementById('complete-body').innerHTML = `
+    ${total>0?`<div class="complete-estimate">Estimated: <strong>${total}h</strong></div>`:''}
+    <div class="form-group"><label>Actual hours spent</label><input type="number" id="complete-hours" step="0.25" min="0" value="${total>0?total:''}" placeholder="0.0"></div>
+    ${partsList}`;
+  document.getElementById('complete-modal').classList.remove('hidden');
+  setTimeout(()=>{ const el=document.getElementById('complete-hours'); if(el){ el.focus(); el.select(); } }, 50);
+}
+function finalizeComplete(t, logHours){
+  t.done = true;
+  // Spawn next occurrence for recurring tasks (subtasks reset to unchecked)
   if(t.recur && t.date){
     tasks.push({
       id:'t'+Date.now(),
       title:t.title, type:t.type,
       date:nextRecurDate(t.date, t.recur),
       priority:t.priority, recur:t.recur,
-      subtasks:(t.subtasks||[]).map(s=>({...s})),
+      subtasks:(t.subtasks||[]).map(s=>({name:s.name, time:s.time, checked:false})),
       done:false
     });
   }
-  save('tasks',tasks); renderAll();
+  if(logHours && logHours>0){
+    timelog.push({ id:'tl'+Date.now(), desc:t.title, hrs:logHours, date:todayISO() });
+    timelog.sort((a,b)=>new Date(b.date)-new Date(a.date));
+    save('timelog', timelog);
+  }
+  save('tasks', tasks);
+  closeComplete();
+  renderAll();
 }
+function confirmComplete(){ if(_completing) finalizeComplete(_completing, parseFloat(getVal('complete-hours'))||0); }
+function completeWithoutLog(){ if(_completing) finalizeComplete(_completing, 0); }
+function cancelComplete(){ closeComplete(); }
+function closeComplete(){ _completing=null; document.getElementById('complete-modal').classList.add('hidden'); }
 function reopenTask(id){ const t=tasks.find(x=>x.id===id); if(t){ t.done=false; save('tasks',tasks); renderAll(); } }
 function deleteTask(id){ tasks=tasks.filter(x=>x.id!==id); save('tasks',tasks); renderAll(); }
 
@@ -700,6 +801,7 @@ function renderTimelog(){
     <div class="tl-task">${e.desc}</div>
     <div class="tl-date">${fmtDate(e.date)}</div>
     <div class="tl-hours">${e.hrs}h</div>
+    <button class="btn-edit" onclick="openEdit('time','${e.id}')">✎</button>
     <button class="btn-del" onclick="deleteTime('${e.id}')">✕</button>
   </div>`).join('') : '<div class="empty">No time logged for this month.</div>';
 }
@@ -727,7 +829,7 @@ function renderPayments(){
   const el=document.getElementById('payment-list');
   el.innerHTML = payments.length ? payments.map((p,i)=>{
     const days=daysUntil(p.date);
-    return `<div class="item-row"><div class="item-name">${p.name}</div><span class="tag">${p.cat}</span><div class="item-amount">€${parseFloat(p.amount).toFixed(2)}</div><div class="item-meta">${p.date}</div><span class="days-badge ${daysCls(days)}">${daysLabel(days)}</span><button class="btn-del" onclick="delPayment(${i})">✕</button></div>`;
+    return `<div class="item-row"><div class="item-name">${p.name}</div><span class="tag">${p.cat}</span><div class="item-amount">€${parseFloat(p.amount).toFixed(2)}</div><div class="item-meta">${p.date}</div><span class="days-badge ${daysCls(days)}">${daysLabel(days)}</span><button class="btn-edit" onclick="openEdit('payment',${i})">✎</button><button class="btn-del" onclick="delPayment(${i})">✕</button></div>`;
   }).join('') : '<div class="empty">No payments added yet.</div>';
 }
 function delPayment(i){ payments.splice(i,1); save('payments',payments); renderPayments(); }
@@ -745,7 +847,7 @@ function addCost(){
 }
 function renderCosts(){
   const el=document.getElementById('cost-list');
-  el.innerHTML = costs.length ? costs.map((c,i)=>`<div class="item-row"><div class="item-name">${c.name}</div><span class="tag">${c.cat}</span><div class="item-meta">${c.type}</div><div class="item-amount">€${parseFloat(c.amount).toFixed(0)}</div><button class="btn-del" onclick="delCost(${i})">✕</button></div>`).join('') : '<div class="empty">No costs logged yet.</div>';
+  el.innerHTML = costs.length ? costs.map((c,i)=>`<div class="item-row"><div class="item-name">${c.name}</div><span class="tag">${c.cat}</span><div class="item-meta">${c.type}</div><div class="item-amount">€${parseFloat(c.amount).toFixed(0)}</div><button class="btn-edit" onclick="openEdit('cost',${i})">✎</button><button class="btn-del" onclick="delCost(${i})">✕</button></div>`).join('') : '<div class="empty">No costs logged yet.</div>';
   const monthly=costs.filter(c=>c.type==='Monthly').reduce((s,c)=>s+parseFloat(c.amount),0);
   const other=costs.filter(c=>c.type!=='Monthly').reduce((s,c)=>s+parseFloat(c.amount),0);
   document.getElementById('stat-monthly').textContent='€'+monthly.toFixed(0);
@@ -769,6 +871,110 @@ function jumpTo(name){
   btns.forEach(b=>{ if(b.getAttribute('onclick').includes("'"+name+"'")) target=b; });
   if(target) target.click();
 }
+// Jump to Tasks tab and highlight a specific task
+function openTask(id){
+  jumpTo('tasks');
+  setTimeout(()=>{
+    const card = document.getElementById('taskcard-'+id);
+    if(card){
+      card.scrollIntoView({behavior:'smooth', block:'center'});
+      card.classList.remove('flash'); void card.offsetWidth; card.classList.add('flash');
+    }
+  }, 60);
+}
+
+// ── EDIT MODAL ──
+let _editing = null;   // { type, obj }
+function escAttr(s){ return String(s==null?'':s).replace(/&/g,'&amp;').replace(/"/g,'&quot;'); }
+function selectHTML(id, options, selected){
+  return `<select id="${id}">`+options.map(o=>{
+    const val = o.value!==undefined ? o.value : o;
+    const lab = o.label!==undefined ? o.label : o;
+    return `<option value="${escAttr(val)}" ${String(val)===String(selected)?'selected':''}>${lab}</option>`;
+  }).join('')+`</select>`;
+}
+function getVal(id){ const el=document.getElementById(id); return el?el.value:''; }
+
+function openEdit(type, ref){
+  let obj;
+  if(type==='payment') obj = payments[ref];
+  else if(type==='cost') obj = costs[ref];
+  else if(type==='task') obj = tasks.find(t=>t.id===ref);
+  else if(type==='time') obj = timelog.find(e=>e.id===ref);
+  if(!obj) return;
+  _editing = { type, obj };
+
+  const titleMap = { payment:'Edit payment', cost:'Edit cost', task:'Edit task', time:'Edit time entry' };
+  document.getElementById('edit-modal-title').textContent = titleMap[type]||'Edit';
+  document.getElementById('edit-modal-sub').textContent = type==='task' ? 'Edit the details. Tick or delete subtasks from the task card itself.' : 'Make your changes and save.';
+  const body = document.getElementById('edit-modal-body');
+
+  if(type==='payment'){
+    body.innerHTML = `
+      <div class="form-row">
+        <div class="form-group" style="flex:2"><label>Description</label><input type="text" id="e-name" value="${escAttr(obj.name)}"></div>
+        <div class="form-group"><label>Amount (€)</label><input type="number" id="e-amount" step="0.01" value="${obj.amount}"></div>
+      </div>
+      <div class="form-row">
+        <div class="form-group"><label>Due Date</label><input type="date" id="e-date" value="${obj.date}"></div>
+        <div class="form-group"><label>Category</label>${selectHTML('e-cat',['VAT','Tax','Rent','Payroll','Supplier','Insurance','Software','Legal','Other'],obj.cat)}</div>
+      </div>`;
+  } else if(type==='cost'){
+    body.innerHTML = `
+      <div class="form-row">
+        <div class="form-group" style="flex:2"><label>Name</label><input type="text" id="e-name" value="${escAttr(obj.name)}"></div>
+        <div class="form-group"><label>Amount (€)</label><input type="number" id="e-amount" value="${obj.amount}"></div>
+      </div>
+      <div class="form-row">
+        <div class="form-group"><label>Type</label>${selectHTML('e-type',['Monthly','One-time','Annual'],obj.type)}</div>
+        <div class="form-group"><label>Category</label>${selectHTML('e-cat',['Office','Legal & Accounting','Staff','Software','Equipment','Travel','Insurance','Other'],obj.cat)}</div>
+      </div>`;
+  } else if(type==='time'){
+    body.innerHTML = `
+      <div class="form-row">
+        <div class="form-group" style="flex:2"><label>Description</label><input type="text" id="e-desc" value="${escAttr(obj.desc)}"></div>
+        <div class="form-group"><label>Hours</label><input type="number" id="e-hrs" step="0.25" value="${obj.hrs}"></div>
+      </div>
+      <div class="form-row">
+        <div class="form-group"><label>Date</label><input type="date" id="e-date" value="${obj.date}"></div>
+      </div>`;
+  } else if(type==='task'){
+    body.innerHTML = `
+      <div class="form-row">
+        <div class="form-group" style="flex:2"><label>Title</label><input type="text" id="e-title" value="${escAttr(obj.title)}"></div>
+        <div class="form-group"><label>Type</label>${selectHTML('e-type',['Task','Meeting'],obj.type)}</div>
+      </div>
+      <div class="form-row">
+        <div class="form-group"><label>Due / Date</label><input type="date" id="e-date" value="${obj.date||''}"></div>
+        <div class="form-group"><label>Priority</label>${selectHTML('e-priority',['Normal','High','Low'],obj.priority)}</div>
+        <div class="form-group"><label>Repeats</label>${selectHTML('e-recur',[{value:'',label:'One-off'},{value:'weekly',label:'Weekly'},{value:'monthly',label:'Monthly'},{value:'quarterly',label:'Quarterly'},{value:'annually',label:'Annually'}],obj.recur||'')}</div>
+      </div>`;
+  }
+  document.getElementById('edit-modal').classList.remove('hidden');
+}
+
+function saveEdit(){
+  if(!_editing) return;
+  const { type, obj } = _editing;
+  if(type==='payment'){
+    obj.name=getVal('e-name').trim(); obj.amount=parseFloat(getVal('e-amount'))||0; obj.date=getVal('e-date'); obj.cat=getVal('e-cat');
+    payments.sort((a,b)=>new Date(a.date)-new Date(b.date));
+    save('payments',payments);
+  } else if(type==='cost'){
+    obj.name=getVal('e-name').trim(); obj.amount=parseFloat(getVal('e-amount'))||0; obj.type=getVal('e-type'); obj.cat=getVal('e-cat');
+    save('costs',costs);
+  } else if(type==='time'){
+    obj.desc=getVal('e-desc').trim(); obj.hrs=parseFloat(getVal('e-hrs'))||0; obj.date=getVal('e-date');
+    timelog.sort((a,b)=>new Date(b.date)-new Date(a.date));
+    save('timelog',timelog);
+  } else if(type==='task'){
+    obj.title=getVal('e-title').trim(); obj.type=getVal('e-type'); obj.date=getVal('e-date'); obj.priority=getVal('e-priority'); obj.recur=getVal('e-recur');
+    save('tasks',tasks);
+  }
+  closeEdit();
+  renderAll();
+}
+function closeEdit(){ _editing=null; document.getElementById('edit-modal').classList.add('hidden'); }
 function renderHome(){
   // Greeting by time of day
   const h = new Date().getHours();
@@ -806,12 +1012,13 @@ function renderHome(){
   document.getElementById('dash-open-sub').textContent = overdueTasks ? (overdueTasks+' overdue') : 'to get through';
 
   // Coming up — next 3 deadlines + dated tasks merged
-  const datedTasks = openTasks.filter(t=>t.date).map(t=>({title:t.title, date:t.date, kind:'task'}));
+  const datedTasks = openTasks.filter(t=>t.date).map(t=>({title:t.title, date:t.date, kind:'task', id:t.id}));
   const dlItems = openDl.map(d=>({title:d.title, date:d.date, kind:'deadline'}));
   const merged = [...dlItems, ...datedTasks].sort((a,b)=>new Date(a.date)-new Date(b.date)).slice(0,4);
   document.getElementById('dash-upcoming').innerHTML = merged.length ? merged.map(m=>{
     const days = daysUntil(m.date);
-    return `<div class="next-item" style="margin-bottom:8px">
+    const click = m.kind==='task' ? ` class="next-item dash-clickable" style="margin-bottom:8px" onclick="openTask('${m.id}')"` : ' class="next-item" style="margin-bottom:8px"';
+    return `<div${click}>
       <div class="next-item-dot ${daysCls(days)}"></div>
       <div class="next-item-body">
         <div class="next-item-title">${m.title}</div>
@@ -828,7 +1035,7 @@ function renderHome(){
   }).slice(0,3);
   document.getElementById('dash-focus').innerHTML = focus.length ? focus.map(t=>{
     const total = (t.subtasks||[]).reduce((s,x)=>s+(parseFloat(x.time)||0),0);
-    return `<div class="next-item" style="margin-bottom:8px">
+    return `<div class="next-item dash-clickable" style="margin-bottom:8px" onclick="openTask('${t.id}')">
       <div class="next-item-dot ${t.date?daysCls(daysUntil(t.date)):'ok'}"></div>
       <div class="next-item-body">
         <div class="next-item-title">${t.title}${t.priority==='High'?' <span class="tag" style="color:var(--danger);border-color:rgba(255,107,107,0.3);background:rgba(255,107,107,0.08)">High</span>':''}</div>
