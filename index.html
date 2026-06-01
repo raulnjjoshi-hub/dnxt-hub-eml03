@@ -853,7 +853,9 @@ function save(key,data){
   localStorage.setItem('dnxt_'+key, JSON.stringify(data));
   if(!SCRIPT_URL) return;
   setSyncStatus('saving','⬤ saving...');
-  fetch(SCRIPT_URL,{ method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'}, body:JSON.stringify({key,data}) })
+  // no-cors: we don't need to read the response, and it avoids the
+  // Apps Script redirect tripping a CORS error on write.
+  fetch(SCRIPT_URL,{ method:'POST', mode:'no-cors', headers:{'Content-Type':'text/plain;charset=utf-8'}, body:JSON.stringify({key,data}) })
     .then(()=>{ setSyncStatus('ok','⬤ saved'); setTimeout(()=>setSyncStatus('ok','⬤ connected'),1500); })
     .catch(()=>setSyncStatus('error','⬤ sync failed'));
 }
@@ -868,21 +870,29 @@ function loadLocal(){
 function loadFromSheets(){
   if(!SCRIPT_URL) return;
   setSyncStatus('saving','⬤ loading...');
-  fetch(SCRIPT_URL+'?action=load')
-    .then(r=>r.json())
-    .then(d=>{
-      if(d.payments) payments=d.payments;
-      if(d.costs) costs=d.costs;
-      if(d.tasks) tasks=d.tasks;
-      if(d.timelog) timelog=d.timelog;
-      if(d.settings && Object.keys(d.settings).length) settings=d.settings;
-      if(d.completedDeadlines) completedDeadlines=d.completedDeadlines;
-      setSyncStatus('ok','⬤ connected');
-      document.getElementById('settings-status').textContent='Connected ✓';
-      document.getElementById('settings-status').style.color='var(--success)';
-      renderAll();
-    })
-    .catch(()=>setSyncStatus('error','⬤ sync failed'));
+  // Apps Script redirects GET fetches in a way that strips CORS headers, so we
+  // load via JSONP (an injected script element) which isn't subject to CORS at all.
+  const cbName = 'dnxtCb_' + Date.now();
+  const cleanup = (s)=>{ try{ delete window[cbName]; }catch(e){ window[cbName]=undefined; } if(s&&s.parentNode) s.parentNode.removeChild(s); };
+  const timer = setTimeout(()=>{ setSyncStatus('error','⬤ sync failed'); }, 12000);
+  window[cbName] = function(d){
+    clearTimeout(timer);
+    if(d.payments) payments=d.payments;
+    if(d.costs) costs=d.costs;
+    if(d.tasks) tasks=d.tasks;
+    if(d.timelog) timelog=d.timelog;
+    if(d.settings && Object.keys(d.settings).length) settings=d.settings;
+    if(d.completedDeadlines) completedDeadlines=d.completedDeadlines;
+    setSyncStatus('ok','⬤ connected');
+    document.getElementById('settings-status').textContent='Connected ✓';
+    document.getElementById('settings-status').style.color='var(--success)';
+    renderAll();
+    cleanup(s);
+  };
+  const s = document.createElement('script');
+  s.src = SCRIPT_URL + '?action=load&callback=' + cbName;
+  s.onerror = ()=>{ clearTimeout(timer); setSyncStatus('error','⬤ sync failed'); cleanup(s); };
+  document.body.appendChild(s);
 }
 
 // ── SETUP ──
