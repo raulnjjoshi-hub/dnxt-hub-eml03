@@ -1,0 +1,931 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>DnXT Nordic Oy — Ops Hub</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=DM+Mono:wght@400;500&family=Syne:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg: #0e1117; --surface: #161b25; --surface2: #1e2535; --border: #2a3347;
+  --text: #e8edf5; --muted: #6b7a99; --accent: #4d9fff; --accent2: #00e5b0;
+  --warn: #ffb347; --danger: #ff6b6b; --success: #4dca88; --purple: #b794f6;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: 'Syne', sans-serif; background: var(--bg); color: var(--text); min-height: 100vh; }
+
+.header { background: var(--surface); border-bottom: 1px solid var(--border); padding: 18px 28px; display: flex; align-items: center; justify-content: space-between; position: sticky; top: 0; z-index: 100; }
+.header-left { display: flex; align-items: center; gap: 14px; }
+.fi-flag { width: 38px; height: 26px; background: white; border-radius: 3px; position: relative; overflow: hidden; flex-shrink: 0; }
+.fi-flag::before { content: ''; position: absolute; left: 0; top: 50%; transform: translateY(-50%); width: 100%; height: 30%; background: #003580; }
+.fi-flag::after { content: ''; position: absolute; left: 27%; top: 0; width: 17%; height: 100%; background: #003580; }
+.header-title { font-size: 1rem; font-weight: 800; }
+.header-sub { font-family: 'DM Mono', monospace; font-size: 0.7rem; color: var(--muted); margin-top: 2px; }
+.header-right { display: flex; align-items: center; gap: 12px; }
+.header-date { font-family: 'DM Mono', monospace; font-size: 0.73rem; color: var(--muted); }
+.sync-status { font-family: 'DM Mono', monospace; font-size: 0.68rem; padding: 4px 10px; border-radius: 4px; border: 1px solid var(--border); color: var(--muted); cursor: pointer; }
+.sync-status.ok { color: var(--success); border-color: rgba(77,202,136,0.3); background: rgba(77,202,136,0.06); }
+.sync-status.saving { color: var(--warn); border-color: rgba(255,179,71,0.3); background: rgba(255,179,71,0.06); }
+.sync-status.error { color: var(--danger); border-color: rgba(255,107,107,0.3); background: rgba(255,107,107,0.06); }
+
+.nav { display: flex; gap: 4px; padding: 14px 28px; border-bottom: 1px solid var(--border); overflow-x: auto; }
+.nav-btn { background: none; border: 1px solid transparent; padding: 7px 16px; border-radius: 6px; font-family: 'Syne', sans-serif; font-size: 0.76rem; font-weight: 700; color: var(--muted); cursor: pointer; white-space: nowrap; transition: all 0.15s; text-transform: uppercase; letter-spacing: 0.04em; }
+.nav-btn:hover { color: var(--text); background: var(--surface2); }
+.nav-btn.active { color: var(--accent); border-color: var(--accent); background: rgba(77,159,255,0.08); }
+
+.main { padding: 24px 28px; max-width: 880px; }
+.panel { display: none; }
+.panel.active { display: block; }
+
+.section-label { font-family: 'DM Mono', monospace; font-size: 0.65rem; text-transform: uppercase; letter-spacing: 0.12em; color: var(--muted); margin: 22px 0 10px; display: flex; justify-content: space-between; align-items: center; }
+.section-label:first-child { margin-top: 0; }
+
+/* DASHBOARD */
+.dash-greeting { font-family: 'DM Serif Display', serif; font-size: 2rem; line-height: 1.1; margin-bottom: 4px; }
+.dash-subline { font-family: 'DM Mono', monospace; font-size: 0.78rem; color: var(--muted); margin-bottom: 22px; }
+.dash-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 8px; }
+.dash-tile { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 18px; cursor: pointer; transition: border-color 0.15s, transform 0.15s; }
+.dash-tile:hover { border-color: var(--accent); transform: translateY(-2px); }
+.dash-tile-accent { background: linear-gradient(135deg, rgba(77,159,255,0.1), rgba(0,229,176,0.05)); border-color: rgba(77,159,255,0.3); }
+.dash-tile-label { font-family: 'DM Mono', monospace; font-size: 0.62rem; text-transform: uppercase; letter-spacing: 0.1em; color: var(--muted); margin-bottom: 10px; }
+.dash-tile-main { font-family: 'DM Serif Display', serif; font-size: 1.5rem; line-height: 1.15; margin-bottom: 6px; }
+.dash-tile-sub { font-family: 'DM Mono', monospace; font-size: 0.68rem; color: var(--muted); }
+.dash-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 22px; margin-top: 8px; }
+@media (max-width: 760px) { .dash-grid { grid-template-columns: 1fr 1fr; } .dash-cols { grid-template-columns: 1fr; } }
+
+/* HERO + DEADLINE ITEMS */
+.next-hero { background: linear-gradient(135deg, rgba(77,159,255,0.08), rgba(0,229,176,0.05)); border: 1px solid rgba(77,159,255,0.25); border-radius: 12px; padding: 22px 24px; margin-bottom: 20px; }
+.next-hero-label { font-family: 'DM Mono', monospace; font-size: 0.65rem; text-transform: uppercase; letter-spacing: 0.12em; color: var(--accent); margin-bottom: 10px; }
+.next-hero-items { display: flex; flex-direction: column; gap: 10px; }
+.next-item { display: flex; align-items: center; gap: 14px; background: rgba(255,255,255,0.03); border: 1px solid var(--border); border-radius: 8px; padding: 13px 16px; color: var(--text); transition: border-color 0.15s; }
+.next-item:hover { border-color: var(--accent); background: rgba(77,159,255,0.05); }
+.next-item.done { opacity: 0.55; }
+.next-item-dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
+.next-item-dot.danger { background: var(--danger); box-shadow: 0 0 8px rgba(255,107,107,0.5); }
+.next-item-dot.warn { background: var(--warn); box-shadow: 0 0 8px rgba(255,179,71,0.4); }
+.next-item-dot.ok { background: var(--success); }
+.next-item-body { flex: 1; }
+.next-item-title { font-size: 0.9rem; font-weight: 700; margin-bottom: 2px; }
+.next-item-sub { font-family: 'DM Mono', monospace; font-size: 0.71rem; color: var(--muted); }
+.next-item-right { display: flex; flex-direction: column; align-items: flex-end; gap: 5px; }
+.due-date { font-family: 'DM Mono', monospace; font-size: 0.78rem; font-weight: 500; }
+.days-badge { font-family: 'DM Mono', monospace; font-size: 0.65rem; padding: 3px 8px; border-radius: 4px; font-weight: 500; white-space: nowrap; }
+.days-badge.danger { background: rgba(255,107,107,0.12); color: var(--danger); border: 1px solid rgba(255,107,107,0.3); }
+.days-badge.warn { background: rgba(255,179,71,0.1); color: var(--warn); border: 1px solid rgba(255,179,71,0.25); }
+.days-badge.ok { background: rgba(77,202,136,0.1); color: var(--success); border: 1px solid rgba(77,202,136,0.2); }
+.days-badge.done { background: rgba(107,122,153,0.12); color: var(--muted); border: 1px solid var(--border); }
+.file-link { display: inline-flex; align-items: center; gap: 5px; font-family: 'DM Mono', monospace; font-size: 0.68rem; color: var(--accent); text-decoration: none; border: 1px solid rgba(77,159,255,0.3); padding: 3px 9px; border-radius: 4px; transition: background 0.15s; white-space: nowrap; }
+.file-link:hover { background: rgba(77,159,255,0.1); }
+.btn-complete { background: none; border: 1px solid rgba(77,202,136,0.3); color: var(--success); font-family: 'DM Mono', monospace; font-size: 0.66rem; padding: 4px 10px; border-radius: 4px; cursor: pointer; white-space: nowrap; transition: background 0.15s; }
+.btn-complete:hover { background: rgba(77,202,136,0.1); }
+.btn-reopen { background: none; border: 1px solid var(--border); color: var(--muted); font-family: 'DM Mono', monospace; font-size: 0.66rem; padding: 4px 10px; border-radius: 4px; cursor: pointer; white-space: nowrap; }
+.btn-reopen:hover { color: var(--text); }
+
+/* CALENDAR CARDS */
+.cal-card { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 16px 18px; margin-bottom: 8px; display: flex; align-items: flex-start; gap: 14px; transition: border-color 0.15s; }
+.cal-card:hover { border-color: rgba(77,159,255,0.3); }
+.cal-card.done { opacity: 0.5; }
+.cal-card-left { display: flex; flex-direction: column; align-items: center; min-width: 52px; }
+.cal-month { font-family: 'DM Mono', monospace; font-size: 0.62rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
+.cal-day { font-family: 'DM Serif Display', serif; font-size: 1.8rem; line-height: 1; }
+.cal-body { flex: 1; }
+.cal-title { font-size: 0.9rem; font-weight: 700; margin-bottom: 3px; }
+.cal-period { font-family: 'DM Mono', monospace; font-size: 0.7rem; color: var(--muted); margin-bottom: 5px; }
+.cal-desc { font-size: 0.8rem; color: #8a97b0; line-height: 1.5; }
+.cal-actions { display: flex; gap: 7px; margin-top: 8px; flex-wrap: wrap; }
+.cal-right { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+
+/* CARDS / FORMS */
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 20px; margin-bottom: 12px; }
+.card h3 { font-size: 0.88rem; font-weight: 700; margin-bottom: 14px; }
+.form-row { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+.form-group { flex: 1; min-width: 130px; }
+.form-group label { font-family: 'DM Mono', monospace; font-size: 0.67rem; color: var(--muted); display: block; margin-bottom: 5px; text-transform: uppercase; letter-spacing: 0.06em; }
+.form-group input, .form-group select, .form-group textarea { width: 100%; background: var(--bg); border: 1px solid var(--border); border-radius: 6px; padding: 8px 10px; font-family: 'DM Mono', monospace; font-size: 0.82rem; color: var(--text); transition: border-color 0.15s; }
+.form-group input:focus, .form-group select:focus, .form-group textarea:focus { outline: none; border-color: var(--accent); }
+.form-group select option { background: var(--surface); }
+.btn-primary { background: var(--accent); color: #0a1628; border: none; padding: 9px 20px; border-radius: 6px; font-family: 'Syne', sans-serif; font-size: 0.78rem; font-weight: 800; cursor: pointer; text-transform: uppercase; letter-spacing: 0.04em; transition: opacity 0.15s; }
+.btn-primary:hover { opacity: 0.85; }
+.btn-ghost { background: none; border: 1px solid var(--border); color: var(--muted); padding: 7px 14px; border-radius: 6px; font-family: 'Syne', sans-serif; font-size: 0.72rem; font-weight: 700; cursor: pointer; text-transform: uppercase; }
+.btn-ghost:hover { color: var(--text); border-color: var(--muted); }
+.empty { font-family: 'DM Mono', monospace; font-size: 0.75rem; color: var(--muted); text-align: center; padding: 20px 0; }
+
+/* PAYMENTS/COSTS ROWS */
+.item-row { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--border); font-size: 0.84rem; }
+.item-row:last-child { border-bottom: none; }
+.item-name { flex: 1; font-weight: 600; }
+.item-amount { font-family: 'DM Mono', monospace; color: var(--accent2); font-weight: 500; min-width: 75px; text-align: right; }
+.item-meta { font-family: 'DM Mono', monospace; font-size: 0.7rem; color: var(--muted); }
+.tag { font-family: 'DM Mono', monospace; font-size: 0.65rem; padding: 2px 7px; border-radius: 4px; background: rgba(77,159,255,0.08); color: var(--accent); border: 1px solid rgba(77,159,255,0.2); }
+.btn-del { background: none; border: none; color: var(--border); cursor: pointer; font-size: 0.85rem; padding: 2px 5px; transition: color 0.15s; }
+.btn-del:hover { color: var(--danger); }
+
+/* STATS */
+.stats-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 18px; }
+.stat-card { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 16px; }
+.stat-label { font-family: 'DM Mono', monospace; font-size: 0.62rem; text-transform: uppercase; letter-spacing: 0.1em; color: var(--muted); margin-bottom: 7px; }
+.stat-val { font-family: 'DM Serif Display', serif; font-size: 1.7rem; }
+.stat-sub { font-family: 'DM Mono', monospace; font-size: 0.65rem; color: var(--muted); margin-top: 3px; }
+
+/* TASK CARDS */
+.task-card { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 16px 18px; margin-bottom: 10px; transition: border-color 0.15s; }
+.task-card:hover { border-color: rgba(77,159,255,0.3); }
+.task-card.done { opacity: 0.5; }
+.task-head { display: flex; align-items: flex-start; gap: 12px; }
+.task-title { flex: 1; font-size: 0.92rem; font-weight: 700; }
+.task-sub { font-family: 'DM Mono', monospace; font-size: 0.7rem; color: var(--muted); margin-top: 2px; }
+.subtask-list { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border); display: flex; flex-direction: column; gap: 6px; }
+.subtask { display: flex; align-items: center; gap: 10px; font-size: 0.8rem; }
+.subtask-name { flex: 1; color: #aeb9cc; }
+.subtask-time { font-family: 'DM Mono', monospace; font-size: 0.7rem; color: var(--accent2); }
+.task-total { font-family: 'DM Mono', monospace; font-size: 0.72rem; color: var(--text); margin-top: 10px; padding-top: 8px; border-top: 1px dashed var(--border); display: flex; justify-content: space-between; }
+.subtask-builder { display: flex; gap: 8px; margin-bottom: 8px; }
+.subtask-builder input { background: var(--bg); border: 1px solid var(--border); border-radius: 6px; padding: 7px 9px; font-family: 'DM Mono', monospace; font-size: 0.78rem; color: var(--text); }
+.subtask-builder input.st-name { flex: 1; }
+.subtask-builder input.st-time { width: 90px; }
+.staged-subtask { display: flex; align-items: center; gap: 8px; font-family: 'DM Mono', monospace; font-size: 0.75rem; color: #aeb9cc; padding: 4px 0; }
+
+/* TIME LOG */
+.tl-row { display: flex; align-items: center; gap: 10px; padding: 9px 0; border-bottom: 1px solid var(--border); font-size: 0.83rem; }
+.tl-row:last-child { border-bottom: none; }
+.tl-task { flex: 1; font-weight: 600; }
+.tl-date { font-family: 'DM Mono', monospace; font-size: 0.7rem; color: var(--muted); }
+.tl-hours { font-family: 'DM Mono', monospace; color: var(--accent2); font-weight: 500; }
+.earnings-toggle { font-family: 'DM Mono', monospace; font-size: 0.68rem; color: var(--muted); cursor: pointer; padding: 4px 10px; border: 1px solid var(--border); border-radius: 4px; }
+.earnings-toggle:hover { color: var(--text); }
+.earnings-val { color: var(--purple) !important; }
+
+/* MONTH NAVIGATOR */
+.month-nav { display: flex; align-items: center; justify-content: space-between; gap: 12px; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 12px 16px; margin: 16px 0 10px; }
+.month-arrow { background: var(--surface2); border: 1px solid var(--border); color: var(--text); width: 36px; height: 36px; border-radius: 8px; font-size: 1.2rem; cursor: pointer; transition: all 0.15s; line-height: 1; }
+.month-arrow:hover { border-color: var(--accent); color: var(--accent); }
+.month-nav-center { text-align: center; flex: 1; }
+.month-nav-label { font-size: 0.95rem; font-weight: 700; }
+.month-nav-total { font-family: 'DM Mono', monospace; font-size: 0.75rem; color: var(--accent2); margin-top: 2px; display: flex; gap: 10px; justify-content: center; }
+.month-earn { color: var(--purple); }
+
+/* COMPANY */
+.co-card { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 20px; margin-bottom: 12px; }
+.co-card h3 { font-family: 'DM Mono', monospace; font-size: 0.68rem; text-transform: uppercase; letter-spacing: 0.1em; color: var(--accent); margin-bottom: 14px; }
+.co-row { display: flex; justify-content: space-between; padding: 7px 0; border-bottom: 1px solid var(--border); font-size: 0.83rem; align-items: center; }
+.co-row:last-child { border-bottom: none; }
+.co-row span:first-child { color: var(--muted); }
+.co-row span:last-child, .co-row a { font-family: 'DM Mono', monospace; font-weight: 500; }
+
+/* SETUP MODAL */
+.modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.7); z-index: 200; display: flex; align-items: center; justify-content: center; padding: 20px; }
+.modal-overlay.hidden { display: none; }
+.modal { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 28px; max-width: 540px; width: 100%; max-height: 90vh; overflow-y: auto; }
+.modal h2 { font-size: 1.1rem; font-weight: 800; margin-bottom: 6px; }
+.modal-sub { font-family: 'DM Mono', monospace; font-size: 0.72rem; color: var(--muted); margin-bottom: 20px; }
+.modal-step { display: flex; gap: 12px; margin-bottom: 14px; }
+.modal-step-num { width: 24px; height: 24px; border-radius: 50%; background: rgba(77,159,255,0.15); border: 1px solid rgba(77,159,255,0.3); color: var(--accent); font-size: 0.72rem; font-weight: 800; display: flex; align-items: center; justify-content: center; flex-shrink: 0; margin-top: 1px; }
+.modal-step-body { font-size: 0.83rem; color: #a0aec0; line-height: 1.55; }
+.modal-step-body strong { color: var(--text); }
+.modal-step-body code { font-family: 'DM Mono', monospace; background: var(--bg); border: 1px solid var(--border); padding: 1px 6px; border-radius: 3px; font-size: 0.78rem; color: var(--accent2); }
+.url-input-row { display: flex; gap: 8px; margin-top: 16px; }
+.url-input-row input { flex: 1; background: var(--bg); border: 1px solid var(--border); border-radius: 6px; padding: 9px 12px; font-family: 'DM Mono', monospace; font-size: 0.8rem; color: var(--text); }
+.btn-save-url { background: var(--accent); color: #0a1628; border: none; padding: 9px 18px; border-radius: 6px; font-family: 'Syne', sans-serif; font-size: 0.75rem; font-weight: 800; cursor: pointer; text-transform: uppercase; white-space: nowrap; }
+.btn-skip { background: none; border: 1px solid var(--border); color: var(--muted); padding: 9px 18px; border-radius: 6px; font-family: 'Syne', sans-serif; font-size: 0.75rem; font-weight: 700; cursor: pointer; text-transform: uppercase; margin-top: 10px; width: 100%; }
+.btn-skip:hover { border-color: var(--muted); color: var(--text); }
+
+@media (max-width: 600px) {
+  .header, .nav, .main { padding-left: 16px; padding-right: 16px; }
+  .stats-grid { grid-template-columns: 1fr; }
+}
+</style>
+</head>
+<body>
+
+<!-- SETUP MODAL -->
+<div class="modal-overlay hidden" id="setup-modal">
+  <div class="modal">
+    <h2>Connect this device to your Google Sheet</h2>
+    <div class="modal-sub">Do this once per device · your sync link is stored only on this device, never in the app itself</div>
+    <div class="modal-step"><div class="modal-step-num">1</div><div class="modal-step-body"><strong>Create a blank Google Sheet</strong> at sheets.google.com and name it <code>DnXT Nordic Data</code>. Copy its ID from the URL (the long string between <code>/d/</code> and <code>/edit</code>).</div></div>
+    <div class="modal-step"><div class="modal-step-num">2</div><div class="modal-step-body"><strong>Open Apps Script</strong> and start a New project. <button class="btn-ghost" style="margin-top:6px;font-size:0.68rem;padding:5px 10px;" onclick="window.open('https://script.google.com/home/projects/create','_blank')">Open Apps Script ↗</button></div></div>
+    <div class="modal-step"><div class="modal-step-num">3</div><div class="modal-step-body"><strong>Paste the script</strong> from <code>google_apps_script.js</code>, then paste your Sheet ID into the <code>SPREADSHEET_ID</code> line at the top. Save.</div></div>
+    <div class="modal-step"><div class="modal-step-num">4</div><div class="modal-step-body"><strong>Deploy:</strong> Deploy → New deployment → Web app. Execute as <strong>Me</strong>, access <strong>Anyone</strong> (this lets it sync even while you're logged into your work email). Authorize when asked.</div></div>
+    <div class="modal-step"><div class="modal-step-num">5</div><div class="modal-step-body"><strong>Copy the Web App URL</strong> (ends in <code>/exec</code>) and paste it below.</div></div>
+    <div class="url-input-row">
+      <input type="text" id="script-url-input" placeholder="https://script.google.com/macros/s/.../exec" />
+      <button class="btn-save-url" onclick="saveScriptUrl()">Connect</button>
+    </div>
+    <button class="btn-skip" onclick="skipSetup()">Skip — use on this device without syncing</button>
+  </div>
+</div>
+
+<div class="header">
+  <div class="header-left">
+    <div class="fi-flag"></div>
+    <div>
+      <div class="header-title">DnXT Nordic Oy</div>
+      <div class="header-sub">Y-tunnus 3608291-7 · Turku, Finland</div>
+    </div>
+  </div>
+  <div class="header-right">
+    <div class="sync-status" id="sync-status" onclick="openSetup()">⬤ not connected</div>
+    <div class="header-date" id="today-date"></div>
+  </div>
+</div>
+
+<nav class="nav">
+  <button class="nav-btn active" onclick="showPanel('home', this)">Home</button>
+  <button class="nav-btn" onclick="showPanel('deadlines', this)">Due Next</button>
+  <button class="nav-btn" onclick="showPanel('calendar', this)">Calendar</button>
+  <button class="nav-btn" onclick="showPanel('tasks', this)">Tasks</button>
+  <button class="nav-btn" onclick="showPanel('timelog', this)">Time Log</button>
+  <button class="nav-btn" onclick="showPanel('payments', this)">Payments</button>
+  <button class="nav-btn" onclick="showPanel('costs', this)">Costs</button>
+  <button class="nav-btn" onclick="showPanel('done', this)">Done</button>
+  <button class="nav-btn" onclick="showPanel('company', this)">Company</button>
+</nav>
+
+<div class="main">
+
+  <!-- HOME / DASHBOARD -->
+  <div class="panel active" id="panel-home">
+    <div class="dash-greeting" id="dash-greeting">Good morning</div>
+    <div class="dash-subline" id="dash-subline">Here's where DnXT Nordic stands today.</div>
+
+    <div class="dash-grid">
+      <div class="dash-tile dash-tile-accent" onclick="jumpTo('deadlines')">
+        <div class="dash-tile-label">Next deadline</div>
+        <div class="dash-tile-main" id="dash-next-title">—</div>
+        <div class="dash-tile-sub" id="dash-next-when">—</div>
+      </div>
+      <div class="dash-tile" onclick="jumpTo('timelog')">
+        <div class="dash-tile-label">Logged this week</div>
+        <div class="dash-tile-main" id="dash-week-hrs">0h</div>
+        <div class="dash-tile-sub" id="dash-week-sub">across your tasks</div>
+      </div>
+      <div class="dash-tile" onclick="jumpTo('costs')">
+        <div class="dash-tile-label">Monthly burn</div>
+        <div class="dash-tile-main" id="dash-burn">€0</div>
+        <div class="dash-tile-sub">recurring costs / mo</div>
+      </div>
+      <div class="dash-tile" onclick="jumpTo('tasks')">
+        <div class="dash-tile-label">Open tasks</div>
+        <div class="dash-tile-main" id="dash-open-tasks">0</div>
+        <div class="dash-tile-sub" id="dash-open-sub">to get through</div>
+      </div>
+    </div>
+
+    <div class="dash-cols">
+      <div class="dash-col">
+        <div class="section-label">Coming up</div>
+        <div id="dash-upcoming"></div>
+      </div>
+      <div class="dash-col">
+        <div class="section-label">Your focus today</div>
+        <div id="dash-focus"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- DUE NEXT -->
+  <div class="panel" id="panel-deadlines">
+    <div class="next-hero">
+      <div class="next-hero-label">⚡ Coming up — your next obligations</div>
+      <div class="next-hero-items" id="due-next-list"></div>
+    </div>
+    <div class="section-label">All open deadlines</div>
+    <div id="all-deadlines-list"></div>
+  </div>
+
+  <!-- CALENDAR -->
+  <div class="panel" id="panel-calendar">
+    <div id="calendar-list"></div>
+  </div>
+
+  <!-- TASKS -->
+  <div class="panel" id="panel-tasks">
+    <div class="card">
+      <h3>New Task or Meeting</h3>
+      <div class="form-row">
+        <div class="form-group" style="flex:2"><label>Title</label><input type="text" id="t-title" placeholder="e.g. Prepare Q2 VAT filing"></div>
+        <div class="form-group"><label>Type</label><select id="t-type"><option>Task</option><option>Meeting</option></select></div>
+      </div>
+      <div class="form-row">
+        <div class="form-group"><label>Due / Date</label><input type="date" id="t-date"></div>
+        <div class="form-group"><label>Priority</label><select id="t-priority"><option>Normal</option><option>High</option><option>Low</option></select></div>
+        <div class="form-group"><label>Repeats</label><select id="t-recur"><option value="">One-off</option><option value="weekly">Weekly</option><option value="monthly">Monthly</option><option value="quarterly">Quarterly</option><option value="annually">Annually</option></select></div>
+      </div>
+      <div class="form-group" style="margin-bottom:12px"><label>Break it into parts (with time estimates)</label></div>
+      <div class="subtask-builder">
+        <input type="text" id="st-name" class="st-name" placeholder="Sub-step e.g. Gather receipts">
+        <input type="number" id="st-time" class="st-time" placeholder="hrs" step="0.25" min="0">
+        <button class="btn-ghost" onclick="addStagedSubtask()">+ Add part</button>
+      </div>
+      <div id="staged-subtasks"></div>
+      <button class="btn-primary" style="margin-top:10px" onclick="addTask()">+ Save Task</button>
+    </div>
+    <div class="section-label">Open tasks & meetings</div>
+    <div id="task-list"><div class="empty">No tasks yet.</div></div>
+  </div>
+
+  <!-- TIME LOG -->
+  <div class="panel" id="panel-timelog">
+    <div class="stats-grid">
+      <div class="stat-card"><div class="stat-label">Today</div><div class="stat-val" id="tl-today">0h</div><div class="stat-sub" id="tl-today-earn">—</div></div>
+      <div class="stat-card"><div class="stat-label">This Week</div><div class="stat-val" id="tl-week">0h</div><div class="stat-sub" id="tl-week-earn">—</div></div>
+      <div class="stat-card"><div class="stat-label">This Month</div><div class="stat-val" id="tl-month">0h</div><div class="stat-sub" id="tl-month-earn">—</div></div>
+    </div>
+    <div class="section-label">
+      <span>Log time</span>
+      <span class="earnings-toggle" id="earn-toggle" onclick="toggleEarnings()">show earnings</span>
+    </div>
+    <div class="card">
+      <div class="form-row">
+        <div class="form-group" style="flex:2"><label>What did you work on?</label><input type="text" id="tl-desc" placeholder="e.g. Client onboarding, Q2 filing prep"></div>
+        <div class="form-group"><label>Hours</label><input type="number" id="tl-hrs" placeholder="0.0" step="0.25" min="0"></div>
+        <div class="form-group"><label>Date</label><input type="date" id="tl-date-input"></div>
+      </div>
+      <button class="btn-primary" onclick="addTimeEntry()">+ Log Time</button>
+    </div>
+
+    <!-- MONTH NAVIGATOR -->
+    <div class="month-nav">
+      <button class="month-arrow" onclick="changeMonth(-1)">‹</button>
+      <div class="month-nav-center">
+        <div class="month-nav-label" id="tl-month-label">—</div>
+        <div class="month-nav-total"><span id="tl-month-total">0h</span><span id="tl-month-total-earn" class="month-earn"></span></div>
+      </div>
+      <button class="month-arrow" onclick="changeMonth(1)">›</button>
+    </div>
+
+    <div class="card" id="tl-list" style="padding: 8px 20px;"><div class="empty">No time logged for this month.</div></div>
+  </div>
+
+  <!-- PAYMENTS -->
+  <div class="panel" id="panel-payments">
+    <div class="card">
+      <h3>Add Upcoming Payment</h3>
+      <div class="form-row">
+        <div class="form-group" style="flex:2"><label>Description</label><input type="text" id="p-name" placeholder="e.g. VAT Q1, office rent..."></div>
+        <div class="form-group"><label>Amount (€)</label><input type="number" id="p-amount" placeholder="0.00" step="0.01"></div>
+      </div>
+      <div class="form-row">
+        <div class="form-group"><label>Due Date</label><input type="date" id="p-date"></div>
+        <div class="form-group"><label>Category</label><select id="p-cat"><option>VAT</option><option>Tax</option><option>Rent</option><option>Payroll</option><option>Supplier</option><option>Insurance</option><option>Software</option><option>Legal</option><option>Other</option></select></div>
+      </div>
+      <button class="btn-primary" onclick="addPayment()">+ Add Payment</button>
+    </div>
+    <div class="card" id="payment-list" style="padding: 8px 20px;"><div class="empty">No payments added yet.</div></div>
+  </div>
+
+  <!-- COSTS -->
+  <div class="panel" id="panel-costs">
+    <div class="stats-grid">
+      <div class="stat-card"><div class="stat-label">Monthly Burn</div><div class="stat-val" id="stat-monthly">€0</div><div class="stat-sub">recurring/mo</div></div>
+      <div class="stat-card"><div class="stat-label">One-off Costs</div><div class="stat-val" id="stat-onetime">€0</div><div class="stat-sub">setup & ad-hoc</div></div>
+      <div class="stat-card"><div class="stat-label">Items</div><div class="stat-val" id="stat-count">0</div><div class="stat-sub">logged</div></div>
+    </div>
+    <div class="card">
+      <h3>Log a Cost</h3>
+      <div class="form-row">
+        <div class="form-group" style="flex:2"><label>Name</label><input type="text" id="c-name" placeholder="e.g. Accounting firm, office..."></div>
+        <div class="form-group"><label>Amount (€)</label><input type="number" id="c-amount" placeholder="0"></div>
+      </div>
+      <div class="form-row">
+        <div class="form-group"><label>Type</label><select id="c-type"><option>Monthly</option><option>One-time</option><option>Annual</option></select></div>
+        <div class="form-group"><label>Category</label><select id="c-cat"><option>Office</option><option>Legal & Accounting</option><option>Staff</option><option>Software</option><option>Equipment</option><option>Travel</option><option>Insurance</option><option>Other</option></select></div>
+      </div>
+      <button class="btn-primary" onclick="addCost()">+ Log Cost</button>
+    </div>
+    <div class="card" id="cost-list" style="padding: 8px 20px;"><div class="empty">No costs logged yet.</div></div>
+  </div>
+
+  <!-- DONE -->
+  <div class="panel" id="panel-done">
+    <div class="section-label">Completed deadlines</div>
+    <div id="done-deadlines-list"><div class="empty">Nothing completed yet.</div></div>
+    <div class="section-label">Completed tasks</div>
+    <div id="done-tasks-list"><div class="empty">Nothing completed yet.</div></div>
+  </div>
+
+  <!-- COMPANY -->
+  <div class="panel" id="panel-company">
+    <div class="co-card">
+      <h3>Company Details</h3>
+      <div class="co-row"><span>Company name</span><span>DnXT Nordic Oy</span></div>
+      <div class="co-row"><span>Y-tunnus</span><span>3608291-7</span></div>
+      <div class="co-row"><span>Legal form</span><span>Osakeyhtiö (Oy)</span></div>
+      <div class="co-row"><span>Industry</span><span>Software design & manufacturing</span></div>
+      <div class="co-row"><span>Address</span><span>Moikoistenkatu 26, 20900 Turku</span></div>
+      <div class="co-row"><span>Financial year</span><span>08.03.2026 – 31.12.2026</span></div>
+      <div class="co-row"><span>VAT period</span><span>Quarterly</span></div>
+    </div>
+    <div class="co-card">
+      <h3>Tax Payment Details</h3>
+      <div class="co-row"><span>Reference number</span><span>RF47 1003 6045 8108</span></div>
+      <div class="co-row"><span>Danske Bank IBAN</span><span>FI56 8919 9710 0007 24</span></div>
+      <div class="co-row"><span>Nordea IBAN</span><span>FI64 1660 3000 1176 25</span></div>
+    </div>
+    <div class="co-card">
+      <h3>Key Links</h3>
+      <div class="co-row"><span>File tax returns</span><a href="https://www.vero.fi/omavero" target="_blank" class="file-link">OmaVero →</a></div>
+      <div class="co-row"><span>Company register</span><a href="https://www.prh.fi" target="_blank" class="file-link">prh.fi →</a></div>
+      <div class="co-row"><span>Payroll register</span><a href="https://www.tulorekisteri.fi" target="_blank" class="file-link">tulorekisteri.fi →</a></div>
+    </div>
+    <div class="co-card">
+      <h3>Settings</h3>
+      <div class="co-row"><span>Hourly rate (private)</span>
+        <span style="display:flex; gap:6px; align-items:center;">
+          <input type="number" id="set-rate" placeholder="0" style="width:80px; background:var(--bg); border:1px solid var(--border); border-radius:5px; padding:5px 8px; font-family:'DM Mono',monospace; font-size:0.78rem; color:var(--text);">
+          <span style="color:var(--muted); font-size:0.78rem;">€/h</span>
+          <button class="btn-ghost" style="font-size:0.68rem;padding:5px 10px;" onclick="saveRate()">Save</button>
+        </span>
+      </div>
+      <div class="co-row"><span>Google Sheets sync</span><span id="settings-status" style="color:var(--muted)">Not connected</span></div>
+      <div class="co-row" style="flex-direction:column; gap:8px; align-items:flex-start;">
+        <span style="color:var(--muted); font-size:0.83rem">Script URL</span>
+        <div style="display:flex; gap:8px; width:100%">
+          <input type="text" id="settings-url" placeholder="https://script.google.com/macros/s/..." style="flex:1; background:var(--bg); border:1px solid var(--border); border-radius:6px; padding:7px 10px; font-family:'DM Mono',monospace; font-size:0.75rem; color:var(--text);">
+          <button class="btn-primary" style="font-size:0.72rem; padding:7px 14px;" onclick="saveScriptUrlFromSettings()">Save</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+// ── STATE ──
+let SCRIPT_URL = localStorage.getItem('dnxt_script_url') || '';
+let payments = [], costs = [], tasks = [], meetings = [], timelog = [];
+let settings = { rate: 0 };
+let completedDeadlines = [];
+let stagedSubtasks = [];
+let showEarnings = false;
+
+// ── DATE UTILS ──
+const today = new Date(); today.setHours(0,0,0,0);
+document.getElementById('today-date').textContent = today.toLocaleDateString('en-FI', { weekday:'short', year:'numeric', month:'short', day:'numeric' });
+function daysUntil(s){ const d=new Date(s); d.setHours(0,0,0,0); return Math.ceil((d-today)/86400000); }
+function daysLabel(n){ if(n<0)return 'OVERDUE'; if(n===0)return 'TODAY'; if(n===1)return '1 day'; return n+' days'; }
+function daysCls(n){ if(n<=14)return 'danger'; if(n<=45)return 'warn'; return 'ok'; }
+function fmtDate(s){ return new Date(s).toLocaleDateString('en-FI',{day:'numeric',month:'short',year:'numeric'}); }
+function todayISO(){ return new Date().toISOString().slice(0,10); }
+
+// ── FIXED DEADLINES ──
+const deadlines = [
+  { id:'vat-q1', title:'VAT Return — Q1 2026', sub:'Period: 11 Mar–31 Mar 2026', date:'2026-05-12', link:'https://www.vero.fi/omavero', linkLabel:'File at OmaVero' },
+  { id:'vat-q2', title:'VAT Return — Q2 2026', sub:'Period: 1 Apr–30 Jun 2026', date:'2026-08-12', link:'https://www.vero.fi/omavero', linkLabel:'File at OmaVero' },
+  { id:'vat-q3', title:'VAT Return — Q3 2026', sub:'Period: 1 Jul–30 Sep 2026', date:'2026-11-12', link:'https://www.vero.fi/omavero', linkLabel:'File at OmaVero' },
+  { id:'vat-q4', title:'VAT Return — Q4 2026', sub:'Period: 1 Oct–31 Dec 2026', date:'2027-02-12', link:'https://www.vero.fi/omavero', linkLabel:'File at OmaVero' },
+  { id:'corp', title:'Corporate Tax Return', sub:'Financial year: 8 Mar–31 Dec 2026', date:'2027-04-30', link:'https://www.vero.fi/omavero', linkLabel:'File at OmaVero' },
+  { id:'prh', title:'PRH Financial Statements', sub:'Annual filing to company register', date:'2027-04-30', link:'https://www.prh.fi/fi/kaupparekisteri/tilinpaatos.html', linkLabel:'PRH filing' },
+];
+
+function deadlineItemHTML(d, opts){
+  opts = opts || {};
+  const isDone = completedDeadlines.includes(d.id);
+  const days = daysUntil(d.date);
+  const cls = isDone ? 'done' : daysCls(days);
+  const badge = isDone ? '<span class="days-badge done">DONE</span>' : `<span class="days-badge ${cls}">${daysLabel(days)}</span>`;
+  const action = isDone
+    ? `<button class="btn-reopen" onclick="reopenDeadline('${d.id}')">↩ reopen</button>`
+    : `<button class="btn-complete" onclick="completeDeadline('${d.id}')">✓ mark done</button>`;
+  return `<div class="next-item ${isDone?'done':''}" style="margin-bottom:8px">
+    <div class="next-item-dot ${cls}"></div>
+    <div class="next-item-body">
+      <div class="next-item-title">${d.title}</div>
+      <div class="next-item-sub">${d.sub}</div>
+      <div style="margin-top:6px; display:flex; gap:7px; flex-wrap:wrap;">
+        <a href="${d.link}" target="_blank" class="file-link">→ ${d.linkLabel}</a>
+        ${action}
+      </div>
+    </div>
+    <div class="next-item-right"><div class="due-date">${fmtDate(d.date)}</div>${badge}</div>
+  </div>`;
+}
+
+function renderDueNext(){
+  const open = deadlines.filter(d=>!completedDeadlines.includes(d.id));
+  const upcoming = open.map(d=>({...d,days:daysUntil(d.date)})).sort((a,b)=>a.days-b.days).slice(0,3);
+  document.getElementById('due-next-list').innerHTML = upcoming.length
+    ? upcoming.map(d=>deadlineItemHTML(d)).join('')
+    : '<div class="empty">All caught up! 🎉</div>';
+}
+function renderAllDeadlines(){
+  const open = deadlines.filter(d=>!completedDeadlines.includes(d.id));
+  document.getElementById('all-deadlines-list').innerHTML = open.length
+    ? open.map(d=>deadlineItemHTML(d)).join('')
+    : '<div class="empty">No open deadlines.</div>';
+}
+function renderCalendar(){
+  document.getElementById('calendar-list').innerHTML = deadlines.map(d=>{
+    const isDone = completedDeadlines.includes(d.id);
+    const days = daysUntil(d.date);
+    const cls = isDone ? 'done' : daysCls(days);
+    const dt = new Date(d.date);
+    const mon = dt.toLocaleDateString('en-FI',{month:'short'});
+    const day = dt.getDate();
+    const badge = isDone ? '<span class="days-badge done">DONE</span>' : `<span class="days-badge ${cls}">${daysLabel(days)}</span>`;
+    const action = isDone
+      ? `<button class="btn-reopen" onclick="reopenDeadline('${d.id}')">↩ reopen</button>`
+      : `<button class="btn-complete" onclick="completeDeadline('${d.id}')">✓ mark done</button>`;
+    return `<div class="cal-card ${isDone?'done':''}">
+      <div class="cal-card-left"><div class="cal-month">${mon}</div><div class="cal-day">${day}</div></div>
+      <div class="cal-body">
+        <div class="cal-title">${d.title}</div>
+        <div class="cal-period">${d.sub} · Due: ${fmtDate(d.date)}</div>
+        <div class="cal-actions"><a href="${d.link}" target="_blank" class="file-link">→ ${d.linkLabel}</a>${action}</div>
+      </div>
+      <div class="cal-right">${badge}</div>
+    </div>`;
+  }).join('');
+}
+
+function completeDeadline(id){ if(!completedDeadlines.includes(id)){ completedDeadlines.push(id); save('completedDeadlines',completedDeadlines); renderAll(); } }
+function reopenDeadline(id){ completedDeadlines = completedDeadlines.filter(x=>x!==id); save('completedDeadlines',completedDeadlines); renderAll(); }
+
+// ── TASKS ──
+function addStagedSubtask(){
+  const name = document.getElementById('st-name').value.trim();
+  const time = parseFloat(document.getElementById('st-time').value);
+  if(!name) return;
+  stagedSubtasks.push({ name, time: isNaN(time)?0:time });
+  document.getElementById('st-name').value='';
+  document.getElementById('st-time').value='';
+  renderStagedSubtasks();
+}
+function renderStagedSubtasks(){
+  const el = document.getElementById('staged-subtasks');
+  el.innerHTML = stagedSubtasks.map((s,i)=>`<div class="staged-subtask">• ${s.name} <span style="color:var(--accent2)">${s.time}h</span> <button class="btn-del" onclick="removeStaged(${i})">✕</button></div>`).join('');
+}
+function removeStaged(i){ stagedSubtasks.splice(i,1); renderStagedSubtasks(); }
+
+function addTask(){
+  const title = document.getElementById('t-title').value.trim();
+  const type = document.getElementById('t-type').value;
+  const date = document.getElementById('t-date').value;
+  const priority = document.getElementById('t-priority').value;
+  const recur = document.getElementById('t-recur').value;
+  if(!title) return;
+  tasks.push({ id:'t'+Date.now(), title, type, date, priority, recur, subtasks:[...stagedSubtasks], done:false });
+  stagedSubtasks = [];
+  renderStagedSubtasks();
+  document.getElementById('t-title').value='';
+  document.getElementById('t-date').value='';
+  document.getElementById('t-recur').value='';
+  save('tasks', tasks);
+  renderTasks();
+}
+
+// Compute the next occurrence date for a recurring task
+function nextRecurDate(dateStr, recur){
+  const d = new Date(dateStr);
+  if(recur==='weekly') d.setDate(d.getDate()+7);
+  else if(recur==='monthly') d.setMonth(d.getMonth()+1);
+  else if(recur==='quarterly') d.setMonth(d.getMonth()+3);
+  else if(recur==='annually') d.setFullYear(d.getFullYear()+1);
+  return d.toISOString().slice(0,10);
+}
+const recurLabel = { weekly:'weekly', monthly:'monthly', quarterly:'quarterly', annually:'yearly' };
+function taskCardHTML(t){
+  const total = (t.subtasks||[]).reduce((s,x)=>s+(parseFloat(x.time)||0),0);
+  const days = t.date ? daysUntil(t.date) : null;
+  const badge = t.done ? '<span class="days-badge done">DONE</span>' : (t.date ? `<span class="days-badge ${daysCls(days)}">${daysLabel(days)}</span>` : '');
+  const sub = (t.subtasks||[]).map(s=>`<div class="subtask"><span class="subtask-name">• ${s.name}</span><span class="subtask-time">${s.time}h</span></div>`).join('');
+  const action = t.done
+    ? `<button class="btn-reopen" onclick="reopenTask('${t.id}')">↩ reopen</button>`
+    : `<button class="btn-complete" onclick="completeTask('${t.id}')">✓ done</button>`;
+  return `<div class="task-card ${t.done?'done':''}">
+    <div class="task-head">
+      <div style="flex:1">
+        <div class="task-title">${t.title} <span class="tag">${t.type}</span>${t.priority==='High'?' <span class="tag" style="color:var(--danger);border-color:rgba(255,107,107,0.3);background:rgba(255,107,107,0.08)">High</span>':''}${t.recur?` <span class="tag" style="color:var(--purple);border-color:rgba(183,148,246,0.3);background:rgba(183,148,246,0.08)">↻ ${recurLabel[t.recur]}</span>`:''}</div>
+        <div class="task-sub">${t.date?('Due '+fmtDate(t.date)):'No date'}</div>
+      </div>
+      <div style="display:flex; gap:7px; align-items:flex-start;">${badge}${action}<button class="btn-del" onclick="deleteTask('${t.id}')">✕</button></div>
+    </div>
+    ${sub?`<div class="subtask-list">${sub}</div>`:''}
+    ${total>0?`<div class="task-total"><span>Estimated total</span><span style="color:var(--accent2)">${total}h</span></div>`:''}
+  </div>`;
+}
+function renderTasks(){
+  const open = tasks.filter(t=>!t.done).sort((a,b)=>{ if(!a.date)return 1; if(!b.date)return -1; return new Date(a.date)-new Date(b.date); });
+  document.getElementById('task-list').innerHTML = open.length ? open.map(taskCardHTML).join('') : '<div class="empty">No open tasks.</div>';
+}
+function completeTask(id){
+  const t=tasks.find(x=>x.id===id);
+  if(!t) return;
+  t.done=true;
+  // If it recurs and has a date, spawn the next occurrence
+  if(t.recur && t.date){
+    tasks.push({
+      id:'t'+Date.now(),
+      title:t.title, type:t.type,
+      date:nextRecurDate(t.date, t.recur),
+      priority:t.priority, recur:t.recur,
+      subtasks:(t.subtasks||[]).map(s=>({...s})),
+      done:false
+    });
+  }
+  save('tasks',tasks); renderAll();
+}
+function reopenTask(id){ const t=tasks.find(x=>x.id===id); if(t){ t.done=false; save('tasks',tasks); renderAll(); } }
+function deleteTask(id){ tasks=tasks.filter(x=>x.id!==id); save('tasks',tasks); renderAll(); }
+
+// ── DONE VIEW ──
+function renderDone(){
+  const dd = deadlines.filter(d=>completedDeadlines.includes(d.id));
+  document.getElementById('done-deadlines-list').innerHTML = dd.length ? dd.map(d=>deadlineItemHTML(d)).join('') : '<div class="empty">Nothing completed yet.</div>';
+  const dt = tasks.filter(t=>t.done);
+  document.getElementById('done-tasks-list').innerHTML = dt.length ? dt.map(taskCardHTML).join('') : '<div class="empty">Nothing completed yet.</div>';
+}
+
+// ── TIME LOG ──
+function addTimeEntry(){
+  const desc = document.getElementById('tl-desc').value.trim();
+  const hrs = parseFloat(document.getElementById('tl-hrs').value);
+  const date = document.getElementById('tl-date-input').value || todayISO();
+  if(!desc || isNaN(hrs)) return;
+  timelog.push({ id:'tl'+Date.now(), desc, hrs, date });
+  timelog.sort((a,b)=>new Date(b.date)-new Date(a.date));
+  document.getElementById('tl-desc').value='';
+  document.getElementById('tl-hrs').value='';
+  save('timelog', timelog);
+  renderTimelog();
+}
+function startOfWeek(){ const d=new Date(); const day=(d.getDay()+6)%7; d.setDate(d.getDate()-day); d.setHours(0,0,0,0); return d; }
+function startOfMonth(){ const d=new Date(); return new Date(d.getFullYear(),d.getMonth(),1); }
+
+// Which month the navigator is viewing (defaults to current month)
+let viewMonth = new Date(); viewMonth.setDate(1); viewMonth.setHours(0,0,0,0);
+function changeMonth(delta){
+  viewMonth = new Date(viewMonth.getFullYear(), viewMonth.getMonth()+delta, 1);
+  renderTimelog();
+}
+
+function renderTimelog(){
+  const rate = settings.rate || 0;
+
+  // ── Top stat cards: today / this week / this calendar month (always live) ──
+  const ti = todayISO();
+  const wk = startOfWeek(), mo = startOfMonth();
+  const todayH = timelog.filter(e=>e.date===ti).reduce((s,e)=>s+e.hrs,0);
+  const weekH = timelog.filter(e=>new Date(e.date)>=wk).reduce((s,e)=>s+e.hrs,0);
+  const monthH = timelog.filter(e=>new Date(e.date)>=mo).reduce((s,e)=>s+e.hrs,0);
+  document.getElementById('tl-today').textContent = todayH+'h';
+  document.getElementById('tl-week').textContent = weekH+'h';
+  document.getElementById('tl-month').textContent = monthH+'h';
+  if(showEarnings && rate>0){
+    document.getElementById('tl-today-earn').textContent = '€'+(todayH*rate).toFixed(0);
+    document.getElementById('tl-week-earn').textContent = '€'+(weekH*rate).toFixed(0);
+    document.getElementById('tl-month-earn').textContent = '€'+(monthH*rate).toFixed(0);
+    ['tl-today-earn','tl-week-earn','tl-month-earn'].forEach(id=>document.getElementById(id).classList.add('earnings-val'));
+  } else {
+    ['tl-today-earn','tl-week-earn','tl-month-earn'].forEach(id=>{ document.getElementById(id).textContent='—'; document.getElementById(id).classList.remove('earnings-val'); });
+  }
+
+  // ── Month navigator: entries + total for the SELECTED month ──
+  const vY = viewMonth.getFullYear(), vM = viewMonth.getMonth();
+  document.getElementById('tl-month-label').textContent =
+    viewMonth.toLocaleDateString('en-FI',{month:'long',year:'numeric'});
+
+  const monthEntries = timelog
+    .filter(e=>{ const d=new Date(e.date); return d.getFullYear()===vY && d.getMonth()===vM; })
+    .sort((a,b)=>new Date(b.date)-new Date(a.date));
+
+  const monthTotal = monthEntries.reduce((s,e)=>s+e.hrs,0);
+  document.getElementById('tl-month-total').textContent = monthTotal+'h';
+  const earnEl = document.getElementById('tl-month-total-earn');
+  if(showEarnings && rate>0){ earnEl.textContent = '€'+(monthTotal*rate).toFixed(0); }
+  else { earnEl.textContent=''; }
+
+  const el = document.getElementById('tl-list');
+  el.innerHTML = monthEntries.length ? monthEntries.map(e=>`<div class="tl-row">
+    <div class="tl-task">${e.desc}</div>
+    <div class="tl-date">${fmtDate(e.date)}</div>
+    <div class="tl-hours">${e.hrs}h</div>
+    <button class="btn-del" onclick="deleteTime('${e.id}')">✕</button>
+  </div>`).join('') : '<div class="empty">No time logged for this month.</div>';
+}
+function deleteTime(id){ timelog=timelog.filter(e=>e.id!==id); save('timelog',timelog); renderTimelog(); }
+function toggleEarnings(){
+  if(!settings.rate){ alert('Set your hourly rate in the Company tab first.'); return; }
+  showEarnings = !showEarnings;
+  document.getElementById('earn-toggle').textContent = showEarnings ? 'hide earnings' : 'show earnings';
+  renderTimelog();
+}
+
+// ── PAYMENTS ──
+function addPayment(){
+  const name=document.getElementById('p-name').value.trim();
+  const amount=parseFloat(document.getElementById('p-amount').value);
+  const date=document.getElementById('p-date').value;
+  const cat=document.getElementById('p-cat').value;
+  if(!name||!amount||!date) return;
+  payments.push({name,amount,date,cat});
+  payments.sort((a,b)=>new Date(a.date)-new Date(b.date));
+  document.getElementById('p-name').value=''; document.getElementById('p-amount').value=''; document.getElementById('p-date').value='';
+  save('payments',payments); renderPayments();
+}
+function renderPayments(){
+  const el=document.getElementById('payment-list');
+  el.innerHTML = payments.length ? payments.map((p,i)=>{
+    const days=daysUntil(p.date);
+    return `<div class="item-row"><div class="item-name">${p.name}</div><span class="tag">${p.cat}</span><div class="item-amount">€${parseFloat(p.amount).toFixed(2)}</div><div class="item-meta">${p.date}</div><span class="days-badge ${daysCls(days)}">${daysLabel(days)}</span><button class="btn-del" onclick="delPayment(${i})">✕</button></div>`;
+  }).join('') : '<div class="empty">No payments added yet.</div>';
+}
+function delPayment(i){ payments.splice(i,1); save('payments',payments); renderPayments(); }
+
+// ── COSTS ──
+function addCost(){
+  const name=document.getElementById('c-name').value.trim();
+  const amount=parseFloat(document.getElementById('c-amount').value);
+  const type=document.getElementById('c-type').value;
+  const cat=document.getElementById('c-cat').value;
+  if(!name||!amount) return;
+  costs.push({name,amount,type,cat});
+  document.getElementById('c-name').value=''; document.getElementById('c-amount').value='';
+  save('costs',costs); renderCosts();
+}
+function renderCosts(){
+  const el=document.getElementById('cost-list');
+  el.innerHTML = costs.length ? costs.map((c,i)=>`<div class="item-row"><div class="item-name">${c.name}</div><span class="tag">${c.cat}</span><div class="item-meta">${c.type}</div><div class="item-amount">€${parseFloat(c.amount).toFixed(0)}</div><button class="btn-del" onclick="delCost(${i})">✕</button></div>`).join('') : '<div class="empty">No costs logged yet.</div>';
+  const monthly=costs.filter(c=>c.type==='Monthly').reduce((s,c)=>s+parseFloat(c.amount),0);
+  const other=costs.filter(c=>c.type!=='Monthly').reduce((s,c)=>s+parseFloat(c.amount),0);
+  document.getElementById('stat-monthly').textContent='€'+monthly.toFixed(0);
+  document.getElementById('stat-onetime').textContent='€'+other.toFixed(0);
+  document.getElementById('stat-count').textContent=costs.length;
+}
+function delCost(i){ costs.splice(i,1); save('costs',costs); renderCosts(); }
+
+// ── SETTINGS ──
+function saveRate(){
+  const r=parseFloat(document.getElementById('set-rate').value);
+  settings.rate = isNaN(r)?0:r;
+  save('settings',settings);
+  renderTimelog();
+}
+
+// ── DASHBOARD ──
+function jumpTo(name){
+  const btns = document.querySelectorAll('.nav-btn');
+  let target = null;
+  btns.forEach(b=>{ if(b.getAttribute('onclick').includes("'"+name+"'")) target=b; });
+  if(target) target.click();
+}
+function renderHome(){
+  // Greeting by time of day
+  const h = new Date().getHours();
+  const greet = h<12 ? 'Good morning' : h<18 ? 'Good afternoon' : 'Good evening';
+  document.getElementById('dash-greeting').textContent = greet;
+
+  // Next deadline (open only)
+  const openDl = deadlines.filter(d=>!completedDeadlines.includes(d.id))
+    .map(d=>({...d,days:daysUntil(d.date)})).sort((a,b)=>a.days-b.days);
+  const next = openDl[0];
+  if(next){
+    document.getElementById('dash-next-title').textContent = next.title;
+    document.getElementById('dash-next-when').textContent = fmtDate(next.date)+' · '+daysLabel(next.days);
+  } else {
+    document.getElementById('dash-next-title').textContent = 'All clear';
+    document.getElementById('dash-next-when').textContent = 'no open deadlines';
+  }
+
+  // Hours this week
+  const wk = startOfWeek();
+  const weekH = timelog.filter(e=>new Date(e.date)>=wk).reduce((s,e)=>s+e.hrs,0);
+  document.getElementById('dash-week-hrs').textContent = weekH+'h';
+  const rate = settings.rate||0;
+  document.getElementById('dash-week-sub').textContent =
+    (showEarnings && rate>0) ? ('≈ €'+(weekH*rate).toFixed(0)+' this week') : 'across your tasks';
+
+  // Monthly burn
+  const burn = costs.filter(c=>c.type==='Monthly').reduce((s,c)=>s+parseFloat(c.amount),0);
+  document.getElementById('dash-burn').textContent = '€'+burn.toFixed(0);
+
+  // Open tasks
+  const openTasks = tasks.filter(t=>!t.done);
+  document.getElementById('dash-open-tasks').textContent = openTasks.length;
+  const overdueTasks = openTasks.filter(t=>t.date && daysUntil(t.date)<0).length;
+  document.getElementById('dash-open-sub').textContent = overdueTasks ? (overdueTasks+' overdue') : 'to get through';
+
+  // Coming up — next 3 deadlines + dated tasks merged
+  const datedTasks = openTasks.filter(t=>t.date).map(t=>({title:t.title, date:t.date, kind:'task'}));
+  const dlItems = openDl.map(d=>({title:d.title, date:d.date, kind:'deadline'}));
+  const merged = [...dlItems, ...datedTasks].sort((a,b)=>new Date(a.date)-new Date(b.date)).slice(0,4);
+  document.getElementById('dash-upcoming').innerHTML = merged.length ? merged.map(m=>{
+    const days = daysUntil(m.date);
+    return `<div class="next-item" style="margin-bottom:8px">
+      <div class="next-item-dot ${daysCls(days)}"></div>
+      <div class="next-item-body">
+        <div class="next-item-title">${m.title}</div>
+        <div class="next-item-sub">${m.kind==='deadline'?'Obligation':'Task'}</div>
+      </div>
+      <div class="next-item-right"><div class="due-date">${fmtDate(m.date)}</div><span class="days-badge ${daysCls(days)}">${daysLabel(days)}</span></div>
+    </div>`;
+  }).join('') : '<div class="empty">Nothing scheduled.</div>';
+
+  // Focus today — soonest open tasks (top 3), high priority first
+  const focus = [...openTasks].sort((a,b)=>{
+    if((b.priority==='High')-(a.priority==='High')) return (b.priority==='High')-(a.priority==='High');
+    if(!a.date) return 1; if(!b.date) return -1; return new Date(a.date)-new Date(b.date);
+  }).slice(0,3);
+  document.getElementById('dash-focus').innerHTML = focus.length ? focus.map(t=>{
+    const total = (t.subtasks||[]).reduce((s,x)=>s+(parseFloat(x.time)||0),0);
+    return `<div class="next-item" style="margin-bottom:8px">
+      <div class="next-item-dot ${t.date?daysCls(daysUntil(t.date)):'ok'}"></div>
+      <div class="next-item-body">
+        <div class="next-item-title">${t.title}${t.priority==='High'?' <span class="tag" style="color:var(--danger);border-color:rgba(255,107,107,0.3);background:rgba(255,107,107,0.08)">High</span>':''}</div>
+        <div class="next-item-sub">${t.date?('Due '+fmtDate(t.date)):'No date'}${total>0?(' · ~'+total+'h'):''}</div>
+      </div>
+    </div>`;
+  }).join('') : '<div class="empty">No open tasks — add one in the Tasks tab.</div>';
+}
+
+// ── RENDER ALL ──
+function renderAll(){
+  renderHome();
+  renderDueNext(); renderAllDeadlines(); renderCalendar();
+  renderTasks(); renderTimelog(); renderPayments(); renderCosts(); renderDone();
+  if(settings.rate) document.getElementById('set-rate').value = settings.rate;
+}
+
+// ── SYNC ──
+function setSyncStatus(state,text){ const el=document.getElementById('sync-status'); el.className='sync-status '+state; el.textContent=text; }
+function save(key,data){
+  // local fallback always
+  localStorage.setItem('dnxt_'+key, JSON.stringify(data));
+  if(!SCRIPT_URL) return;
+  setSyncStatus('saving','⬤ saving...');
+  fetch(SCRIPT_URL,{ method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'}, body:JSON.stringify({key,data}) })
+    .then(()=>{ setSyncStatus('ok','⬤ saved'); setTimeout(()=>setSyncStatus('ok','⬤ connected'),1500); })
+    .catch(()=>setSyncStatus('error','⬤ sync failed'));
+}
+function loadLocal(){
+  payments = JSON.parse(localStorage.getItem('dnxt_payments')||'[]');
+  costs = JSON.parse(localStorage.getItem('dnxt_costs')||'[]');
+  tasks = JSON.parse(localStorage.getItem('dnxt_tasks')||'[]');
+  timelog = JSON.parse(localStorage.getItem('dnxt_timelog')||'[]');
+  settings = JSON.parse(localStorage.getItem('dnxt_settings')||'{"rate":0}');
+  completedDeadlines = JSON.parse(localStorage.getItem('dnxt_completedDeadlines')||'[]');
+}
+function loadFromSheets(){
+  if(!SCRIPT_URL) return;
+  setSyncStatus('saving','⬤ loading...');
+  fetch(SCRIPT_URL+'?action=load')
+    .then(r=>r.json())
+    .then(d=>{
+      if(d.payments) payments=d.payments;
+      if(d.costs) costs=d.costs;
+      if(d.tasks) tasks=d.tasks;
+      if(d.timelog) timelog=d.timelog;
+      if(d.settings && Object.keys(d.settings).length) settings=d.settings;
+      if(d.completedDeadlines) completedDeadlines=d.completedDeadlines;
+      setSyncStatus('ok','⬤ connected');
+      document.getElementById('settings-status').textContent='Connected ✓';
+      document.getElementById('settings-status').style.color='var(--success)';
+      renderAll();
+    })
+    .catch(()=>setSyncStatus('error','⬤ sync failed'));
+}
+
+// ── SETUP ──
+function checkSetup(){
+  if(!SCRIPT_URL){ document.getElementById('setup-modal').classList.remove('hidden'); }
+  else {
+    setSyncStatus('ok','⬤ connected');
+    document.getElementById('settings-url').value=SCRIPT_URL;
+    document.getElementById('settings-status').textContent='Connected ✓';
+    document.getElementById('settings-status').style.color='var(--success)';
+    loadFromSheets();
+  }
+}
+function openSetup(){ document.getElementById('setup-modal').classList.remove('hidden'); }
+function saveScriptUrl(){
+  const url=document.getElementById('script-url-input').value.trim();
+  if(!url.startsWith('https://script.google.com')){ alert('Please paste a valid Apps Script URL.'); return; }
+  SCRIPT_URL=url; localStorage.setItem('dnxt_script_url',url);
+  document.getElementById('setup-modal').classList.add('hidden');
+  document.getElementById('settings-url').value=url;
+  setSyncStatus('ok','⬤ connected'); loadFromSheets();
+}
+function saveScriptUrlFromSettings(){
+  const url=document.getElementById('settings-url').value.trim();
+  if(!url.startsWith('https://script.google.com')){ alert('Please paste a valid Apps Script URL.'); return; }
+  SCRIPT_URL=url; localStorage.setItem('dnxt_script_url',url);
+  setSyncStatus('ok','⬤ connected'); loadFromSheets();
+}
+function skipSetup(){ document.getElementById('setup-modal').classList.add('hidden'); setSyncStatus('','⬤ local only'); }
+
+// ── PANELS ──
+function showPanel(name,btn){
+  document.querySelectorAll('.panel').forEach(p=>p.classList.remove('active'));
+  document.querySelectorAll('.nav-btn').forEach(b=>b.classList.remove('active'));
+  document.getElementById('panel-'+name).classList.add('active');
+  btn.classList.add('active');
+}
+
+// ── INIT ──
+document.getElementById('tl-date-input').value = todayISO();
+loadLocal();
+renderAll();
+checkSetup();
+</script>
+</body>
+</html>
