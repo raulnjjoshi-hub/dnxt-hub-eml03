@@ -516,6 +516,19 @@ document.getElementById('today-date').textContent = today.toLocaleDateString('en
 function daysUntil(s){ const d=new Date(s); d.setHours(0,0,0,0); return Math.ceil((d-today)/86400000); }
 function daysLabel(n){ if(n<0)return 'OVERDUE'; if(n===0)return 'TODAY'; if(n===1)return '1 day'; return n+' days'; }
 function daysCls(n){ if(n<=14)return 'danger'; if(n<=45)return 'warn'; return 'ok'; }
+// Cadence-aware urgency: a weekly task 7 days out is calm, not urgent.
+// Thresholds scale with how often the task repeats. Non-recurring uses the default.
+function daysClsRecur(n, recur){
+  let danger, warn;
+  if(recur==='weekly'){ danger=1; warn=2; }
+  else if(recur==='monthly'){ danger=3; warn=7; }
+  else if(recur==='quarterly'){ danger=7; warn=21; }
+  else if(recur==='annually'){ danger=14; warn=45; }
+  else { danger=14; warn=45; }
+  if(n<=danger) return 'danger';
+  if(n<=warn) return 'warn';
+  return 'ok';
+}
 function fmtDate(s){ return new Date(s).toLocaleDateString('en-FI',{day:'numeric',month:'short',year:'numeric'}); }
 function todayISO(){ return new Date().toISOString().slice(0,10); }
 
@@ -641,7 +654,7 @@ function taskCardHTML(t){
   const days = t.date ? daysUntil(t.date) : null;
   // Color always reflects actual time-until-due, so a freshly-spawned recurring
   // task stays calm/green until its real date approaches.
-  const badge = t.done ? '<span class="days-badge done">DONE</span>' : (t.date ? `<span class="days-badge ${daysCls(days)}">${daysLabel(days)}</span>` : '');
+  const badge = t.done ? '<span class="days-badge done">DONE</span>' : (t.date ? `<span class="days-badge ${daysClsRecur(days, t.recur)}">${daysLabel(days)}</span>` : '');
   const doneCount = subs.filter(s=>s.checked).length;
   const sub = subs.map((s,si)=>`<div class="subtask ${s.checked?'checked':''}" onclick="toggleSubtask('${t.id}',${si})">
       <span class="st-check">${s.checked?'✓':''}</span>
@@ -1012,19 +1025,20 @@ function renderHome(){
   document.getElementById('dash-open-sub').textContent = overdueTasks ? (overdueTasks+' overdue') : 'to get through';
 
   // Coming up — next 3 deadlines + dated tasks merged
-  const datedTasks = openTasks.filter(t=>t.date).map(t=>({title:t.title, date:t.date, kind:'task', id:t.id}));
+  const datedTasks = openTasks.filter(t=>t.date).map(t=>({title:t.title, date:t.date, kind:'task', id:t.id, recur:t.recur}));
   const dlItems = openDl.map(d=>({title:d.title, date:d.date, kind:'deadline'}));
   const merged = [...dlItems, ...datedTasks].sort((a,b)=>new Date(a.date)-new Date(b.date)).slice(0,4);
   document.getElementById('dash-upcoming').innerHTML = merged.length ? merged.map(m=>{
     const days = daysUntil(m.date);
+    const cls = m.kind==='task' ? daysClsRecur(days, m.recur) : daysCls(days);
     const click = m.kind==='task' ? ` class="next-item dash-clickable" style="margin-bottom:8px" onclick="openTask('${m.id}')"` : ' class="next-item" style="margin-bottom:8px"';
     return `<div${click}>
-      <div class="next-item-dot ${daysCls(days)}"></div>
+      <div class="next-item-dot ${cls}"></div>
       <div class="next-item-body">
         <div class="next-item-title">${m.title}</div>
         <div class="next-item-sub">${m.kind==='deadline'?'Obligation':'Task'}</div>
       </div>
-      <div class="next-item-right"><div class="due-date">${fmtDate(m.date)}</div><span class="days-badge ${daysCls(days)}">${daysLabel(days)}</span></div>
+      <div class="next-item-right"><div class="due-date">${fmtDate(m.date)}</div><span class="days-badge ${cls}">${daysLabel(days)}</span></div>
     </div>`;
   }).join('') : '<div class="empty">Nothing scheduled.</div>';
 
@@ -1036,7 +1050,7 @@ function renderHome(){
   document.getElementById('dash-focus').innerHTML = focus.length ? focus.map(t=>{
     const total = (t.subtasks||[]).reduce((s,x)=>s+(parseFloat(x.time)||0),0);
     return `<div class="next-item dash-clickable" style="margin-bottom:8px" onclick="openTask('${t.id}')">
-      <div class="next-item-dot ${t.date?daysCls(daysUntil(t.date)):'ok'}"></div>
+      <div class="next-item-dot ${t.date?daysClsRecur(daysUntil(t.date), t.recur):'ok'}"></div>
       <div class="next-item-body">
         <div class="next-item-title">${t.title}${t.priority==='High'?' <span class="tag" style="color:var(--danger);border-color:rgba(255,107,107,0.3);background:rgba(255,107,107,0.08)">High</span>':''}</div>
         <div class="next-item-sub">${t.date?('Due '+fmtDate(t.date)):'No date'}${total>0?(' · ~'+total+'h'):''}</div>
